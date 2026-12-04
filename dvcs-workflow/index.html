@@ -437,6 +437,8 @@ dove qualcuno deve assicurarsi della qualità del codice prodotto da altri.</p>
   
 
   
+    
+  
   
 
   
@@ -466,21 +468,75 @@ dove qualcuno deve assicurarsi della qualità del codice prodotto da altri.</p>
 
 
 
-  <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.3/dist/mermaid.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@12.2.0/dist/mermaid.min.js"></script>
   <script>
-    mermaid.initialize({"flowchart":{"minNodeWidth":0,"wrappingWidth":200},"layout":"dagre","look":"classic","startOnLoad":false,"theme":"default"});
+    let mermaidConfig = {"flowchart":{"minNodeWidth":0,"wrappingWidth":200},"layout":"dagre","look":"classic","startOnLoad":false,"theme":"default"};
+    mermaid.initialize(mermaidConfig);
+    
+    
+    let mermaidFontLoaded = mermaidConfig.fontFamily
+      ? document.fonts.load(`1em "${mermaidConfig.fontFamily}"`).catch(() => {})
+      : Promise.resolve();
 
-    let render = (event) => {
-      let mermaidElems = event.currentSlide.querySelectorAll('.mermaid');
-      if (!mermaidElems.length){
-          return
+    
+    
+    
+    let mermaidCounter = 0;
+    let mermaidQueue = Promise.resolve();
+    let decodeEntities = (html) => {
+      let textarea = document.createElement('textarea');
+      textarea.innerHTML = html;
+      return textarea.value;
+    };
+    
+    
+    
+    
+    let createSandbox = (mermaidElem) => {
+      let style = getComputedStyle(mermaidElem);
+      let sandbox = document.createElement('div');
+      
+      sandbox.className = mermaidElem.className;
+      sandbox.style.cssText = 'position: absolute; top: 0; left: 0; visibility: hidden;';
+      for (let property of ['font-family', 'font-size', 'font-weight', 'letter-spacing']) {
+        sandbox.style.setProperty(property, style.getPropertyValue(property));
       }
+      
+      let lineHeight = parseFloat(style.lineHeight) / parseFloat(style.fontSize);
+      if (lineHeight) {
+        sandbox.style.lineHeight = lineHeight;
+      }
+      (document.querySelector('.reveal') || document.body).appendChild(sandbox);
+      return sandbox;
+    };
+    let renderDiagram = async (mermaidElem) => {
+      let source = decodeEntities(mermaidElem.innerHTML).trim().replace(/<br\s*\/?>/gi, '<br/>');
+      let sandbox = createSandbox(mermaidElem);
+      try {
+        
+        
+        let font = getComputedStyle(sandbox);
+        await document.fonts.load(`${font.fontStyle} ${font.fontWeight} ${font.fontSize} ${font.fontFamily}`).catch(() => {});
+        let { svg, bindFunctions } = await mermaid.render(`mermaid-diagram-${mermaidCounter++}`, source, sandbox);
+        mermaidElem.innerHTML = svg;
+        if (bindFunctions) {
+          bindFunctions(mermaidElem);
+        }
+      } catch (error) {
+        console.error('Mermaid rendering failed', error, mermaidElem);
+      } finally {
+        sandbox.remove();
+      }
+    };
+    let render = (event) => {
+      let mermaidElems = event.currentSlide.querySelectorAll('.mermaid:not([data-processed])');
       mermaidElems.forEach(mermaidElem => {
-          let processed = mermaidElem.getAttribute('data-processed');
-          if (!processed){
-              
-              mermaid.init(undefined, mermaidElem);
-          }
+          
+          mermaidElem.setAttribute('data-processed', 'true');
+          mermaidQueue = mermaidQueue
+            .then(() => mermaidFontLoaded)
+            .then(() => document.fonts.ready)
+            .then(() => renderDiagram(mermaidElem));
       });
     };
     
